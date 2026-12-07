@@ -1,13 +1,31 @@
-"""MSS Support Agent prototype API. No authentication: local demo use only."""
+"""MSS Support Agent prototype API.
+
+The only protection is one shared passcode (APP_PASSCODE). There are no user accounts.
+"""
+import os
 import re
+import secrets
 import uuid
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from . import engine, store
 
 app = FastAPI(title="MSS Support Agent (prototype)")
+
+@app.middleware("http")
+async def require_passcode(request: Request, call_next):
+    passcode = os.environ.get("APP_PASSCODE", "")
+    if not passcode and os.environ.get("VERCEL"):
+        # Never serve ticket data openly on a public deployment
+        return JSONResponse({"detail": "APP_PASSCODE is not set"}, status_code=503)
+    given = request.headers.get("x-passcode", "")
+    if passcode and not secrets.compare_digest(given.encode(), passcode.encode()):
+        return JSONResponse({"detail": "Passcode required"}, status_code=401)
+    return await call_next(request)
+
 
 SESSIONS: dict[str, dict] = {}
 FIXED, NEXT, HUMAN = "That fixed it", "Still not working", "Talk to a human"
@@ -22,6 +40,7 @@ class Person(BaseModel):
 class ChatIn(Person):
     sessionId: str | None = None
     message: str = Field(min_length=1, max_length=2000)
+    state: dict | None = None  # echoed back by the client
 
 
 class EmailIn(Person):
@@ -51,7 +70,23 @@ def new_ticket(person: Person, *, channel, subject, details, priority, article, 
 
 
 def reply(session_id, text, options=(), **extra):
-    return {"sessionId": session_id, "reply": text, "options": list(options), **extra}
+    session = SESSIONS.get(session_id, {})
+    state = {k: session[k] for k in ("issue", "article", "step", "transcript") if k in session}
+    return {"sessionId": session_id, "reply": text, "options": list(options), "state": state, **extra}
+
+
+def restore(state: dict | None) -> dict:
+    """Rebuild a conversation when a different serverless instance gets the request."""
+    state = state or {}
+    transcript = state.get("transcript")
+    session = {"transcript": [str(x)[:2100] for x in transcript[-30:]] if isinstance(transcript, list) else []}
+    if isinstance(state.get("issue"), str):
+        session["issue"] = state["issue"][:2000]
+    article, step = state.get("article"), state.get("step")
+    if "issue" in session and article in engine.BY_ID and isinstance(step, int) \
+            and 0 <= step < len(engine.BY_ID[article]["steps"]):
+        session.update(article=article, step=step)
+    return session
 
 
 def escalate(session_id, session, body: ChatIn, reason: str):
@@ -78,8 +113,10 @@ def step_reply(session_id, session):
 
 @app.post("/api/chat")
 def chat(body: ChatIn):
-    session_id = body.sessionId if body.sessionId in SESSIONS else uuid.uuid4().hex
-    session = SESSIONS.setdefault(session_id, {"transcript": []})
+    session_id = body.sessionId or uuid.uuid4().hex
+    session = SESSIONS.get(session_id)
+    if session is None:
+        session = SESSIONS[session_id] = restore(body.state)
     message = body.message.strip()
     session["transcript"].append(f"User: {message}")
 

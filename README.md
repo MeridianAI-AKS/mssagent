@@ -24,7 +24,15 @@ Open http://localhost:5173
 | Email intake form, "Sent (simulated)" | Outlook mailbox via Microsoft Graph |
 | Typed name and email | Microsoft Entra ID sign-in and agent roles |
 
-There is no authentication. Do not expose it beyond your own machine or enter real customer data.
+The only protection is an optional shared passcode, with no user accounts. Do not enter real customer data.
 
 Chat shows approved article steps directly to the user. Email replies need human approval.
 Confirm that this difference is acceptable.
+
+## Deploy on Vercel
+
+Import this repository in Vercel, keep the root directory, and add the environment variable
+`APP_PASSCODE` (a long passphrase, plain ASCII). The API stays closed without it.
+
+Tickets are stored in temporary storage on Vercel and can disappear at any time.
+Use a hosted database before relying on them. Do not enter real customer data.

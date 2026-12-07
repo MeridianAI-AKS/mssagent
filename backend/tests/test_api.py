@@ -63,3 +63,23 @@ def test_rejected_or_unmatched_is_never_sent():
     r = client.post(f"/api/tickets/{t['ticketNumber']}/decision", json={"approved": False, "approver": "Lead"}).json()
     assert r["emailStatus"] == "Not sent"
     assert mail("Printer", "the printer is jammed")["ticket"]["draft"] is None
+
+
+def test_passcode_is_enforced(monkeypatch):
+    monkeypatch.setenv("APP_PASSCODE", "demo-test")
+    assert client.get("/api/tickets").status_code == 401
+    assert client.get("/api/tickets", headers={"X-Passcode": "demo-test"}).status_code == 200
+
+
+def test_vercel_without_passcode_is_closed(monkeypatch):
+    monkeypatch.delenv("APP_PASSCODE", raising=False)
+    monkeypatch.setenv("VERCEL", "1")
+    assert client.get("/api/tickets").status_code == 503
+
+
+def test_conversation_survives_a_new_instance():
+    from app.main import SESSIONS
+    first = chat("my vpn will not connect")
+    SESSIONS.clear()
+    body = {**ME, "message": "Still not working", "sessionId": first["sessionId"], "state": first["state"]}
+    assert client.post("/api/chat", json=body).json()["reply"].startswith("Step 2 of 4")

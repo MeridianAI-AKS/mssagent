@@ -6,7 +6,9 @@ import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
-DB_PATH = os.environ.get("MSS_DB", str(Path(__file__).parent.parent / "mss.db"))
+# Vercel only allows writes under /tmp, and that storage is temporary
+DEFAULT_DB = "/tmp/mss.db" if os.environ.get("VERCEL") else str(Path(__file__).parent.parent / "mss.db")
+DB_PATH = os.environ.get("MSS_DB", DEFAULT_DB)
 LOCK = threading.RLock()
 
 

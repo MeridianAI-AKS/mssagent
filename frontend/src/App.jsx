@@ -1,11 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-async function api(path, body) {
-  const res = await fetch(`/api${path}`, body && {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
+// Several requests can fail at once; ask for the passcode only once
+let asking = null
+function askPasscode() {
+  asking ??= Promise.resolve().then(() => {
+    const value = window.prompt('Enter the demo passcode')
+    if (value) sessionStorage.setItem('passcode', value.trim())
+    setTimeout(() => { asking = null }, 500)
+    return Boolean(value)
   })
+  return asking
+}
+
+async function api(path, body) {
+  const request = () => fetch(`/api${path}`, {
+    method: body ? 'POST' : 'GET',
+    headers: { 'Content-Type': 'application/json', 'X-Passcode': sessionStorage.getItem('passcode') ?? '' },
+    body: body && JSON.stringify(body),
+  })
+  let res = await request()
+  if (res.status === 401 && await askPasscode()) res = await request()
   if (!res.ok) throw new Error(`Request failed (${res.status}). Check the inputs and that the backend is running.`)
   return res.json()
 }
@@ -66,6 +80,7 @@ function Chat({ user, setUser }) {
   const [messages, setMessages] = useState([])
   const [text, setText] = useState('')
   const [session, setSession] = useState(null)
+  const state = useRef(null)
   const [busy, setBusy] = useState(false)
   const log = useRef(null)
   const conversation = useRef(0)
@@ -73,7 +88,7 @@ function Chat({ user, setUser }) {
   useEffect(() => { log.current.scrollTop = log.current.scrollHeight }, [messages, busy])
 
   // Bumping the counter discards any reply still in flight for the old conversation
-  const reset = () => { conversation.current += 1; setSession(null); setMessages([]); setText(''); setBusy(false) }
+  const reset = () => { conversation.current += 1; state.current = null; setSession(null); setMessages([]); setText(''); setBusy(false) }
 
   async function send(message) {
     if (!message.trim() || busy) return
@@ -83,12 +98,12 @@ function Chat({ user, setUser }) {
     setMessages((m) => [...m, { from: 'user', reply: message, at: clock() }])
     let answer
     try {
-      answer = await api('/chat', { ...user, message, sessionId: session })
+      answer = await api('/chat', { ...user, message, sessionId: session, state: state.current })
     } catch (e) {
       answer = { reply: e.message }
     }
     if (current !== conversation.current) return
-    if (answer.sessionId) setSession(answer.sessionId)
+    if (answer.sessionId) { setSession(answer.sessionId); state.current = answer.state }
     setMessages((m) => [...m, { from: 'bot', ...answer, at: clock() }])
     setBusy(false)
   }
