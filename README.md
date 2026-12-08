@@ -31,8 +31,10 @@ Confirm that this difference is acceptable.
 
 ## Deploy on Vercel
 
-Import this repository in Vercel, keep the root directory, and add the environment variable
-`APP_PASSCODE` (a long passphrase, plain ASCII). The API stays closed without it.
+Import this repository in Vercel, keep the root directory and choose the "Other" preset.
+
+The deployed site is open to anyone with the link, including tickets and approvals.
+To require a shared passcode, set the environment variable `APP_PASSCODE` and redeploy.
 
 Tickets are stored in temporary storage on Vercel and can disappear at any time.
 Use a hosted database before relying on them. Do not enter real customer data.

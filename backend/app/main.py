@@ -1,6 +1,6 @@
 """MSS Support Agent prototype API.
 
-The only protection is one shared passcode (APP_PASSCODE). There are no user accounts.
+No user accounts. The API is open unless APP_PASSCODE is set.
 """
 import os
 import re
@@ -18,9 +18,6 @@ app = FastAPI(title="MSS Support Agent (prototype)")
 @app.middleware("http")
 async def require_passcode(request: Request, call_next):
     passcode = os.environ.get("APP_PASSCODE", "")
-    if not passcode and os.environ.get("VERCEL"):
-        # Never serve ticket data openly on a public deployment
-        return JSONResponse({"detail": "APP_PASSCODE is not set"}, status_code=503)
     given = request.headers.get("x-passcode", "")
     if passcode and not secrets.compare_digest(given.encode(), passcode.encode()):
         return JSONResponse({"detail": "Passcode required"}, status_code=401)

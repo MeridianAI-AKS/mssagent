@@ -71,12 +71,6 @@ def test_passcode_is_enforced(monkeypatch):
     assert client.get("/api/tickets", headers={"X-Passcode": "demo-test"}).status_code == 200
 
 
-def test_vercel_without_passcode_is_closed(monkeypatch):
-    monkeypatch.delenv("APP_PASSCODE", raising=False)
-    monkeypatch.setenv("VERCEL", "1")
-    assert client.get("/api/tickets").status_code == 503
-
-
 def test_conversation_survives_a_new_instance():
     from app.main import SESSIONS
     first = chat("my vpn will not connect")
